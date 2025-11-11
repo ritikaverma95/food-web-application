@@ -5,12 +5,19 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      "/api": {
-        target:
-          "https://www.swiggy.com/dapi/restaurants/list/v5?lat=29.69230&lng=76.98600&is-seo-homepage-enabled=true&page_type=DESKTOP_WEB_LISTING",
+      // Laravel backend API (menus)
+      "/api/v1": {
+        target: "http://localhost:8000", // your Laravel backend
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
+
+      // Swiggy restaurant list (optional)
+      "/api/restaurants": {
+        target: "https://www.swiggy.com",
+        changeOrigin: true,
+        rewrite: (path) =>
+          path.replace(/^\/api\/restaurants/, "/dapi/restaurants/list/v5"),
       },
     },
   },
-})
+});

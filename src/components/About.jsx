@@ -13,14 +13,12 @@ const milestones = [
 const team = [
   {
     name: "Ritika Verma",
-    role: "Co-Founder & CEO",
-    image: "https://via.placeholder.com/150",
+    image: "https://res.cloudinary.com/dmg9clz9w/image/upload/WhatsApp_Image_2025-10-24_at_4.10.52_PM_qjv77n.jpg",
     bio: "Ritika drives TastyTrolly’s vision and operations, ensuring a seamless experience for all users.",
   },
   {
-    name: "Rahul Sharma",
-    role: "Co-Founder & CTO",
-    image: "https://via.placeholder.com/150",
+    name: "Rahul Bhola",
+    image: "https://res.cloudinary.com/dmg9clz9w/image/upload/WhatsApp_Image_2025-10-24_at_4.11.39_PM_qojhv5.jpg",
     bio: "Rahul leads technology at TastyTrolly, building scalable solutions for fast and reliable deliveries.",
   },
 ];
@@ -33,9 +31,8 @@ const About = () => {
         <div className="container mx-auto px-6 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-orange-500">TastyTrolly</h1>
           <div className="space-x-6">
-            <a href="/" className="text-gray-700 hover:text-orange-500">Home</a>
+            <a href="/body" className="text-gray-700 hover:text-orange-500">Home</a>
             <a href="/about" className="text-gray-700 font-semibold">About</a>
-            <a href="/menu" className="text-gray-700 hover:text-orange-500">Menu</a>
             <a href="/contact" className="text-gray-700 hover:text-orange-500">Contact</a>
           </div>
         </div>
@@ -58,9 +55,9 @@ const About = () => {
         <div className="container mx-auto px-6 md:flex md:items-center md:gap-12">
           <div className="md:w-1/2">
             <img
-              src="https://via.placeholder.com/600x400"
+              src="https://res.cloudinary.com/dmg9clz9w/image/upload/istockphoto-2158211372-612x612_qfksm8.webp"
               alt="Our Mission"
-              className="rounded-lg shadow-lg"
+              className="w-full h-auto rounded-lg shadow-lg object-cover"
             />
           </div>
           <div className="md:w-1/2 mt-8 md:mt-0">

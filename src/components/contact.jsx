@@ -1,5 +1,5 @@
-// Contact.jsx
 import React, { useState } from "react";
+import emailjs from "emailjs-com";
 
 const Contact = () => {
   const [formData, setFormData] = useState({
@@ -7,6 +7,7 @@ const Contact = () => {
     email: "",
     message: "",
   });
+  const [status, setStatus] = useState("");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -14,11 +15,37 @@ const Contact = () => {
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
-    // Here you can handle form submission (e.g., API call)
-    alert(`Thank you, ${formData.name}! Your message has been sent.`);
-    setFormData({ name: "", email: "", message: "" });
+  e.preventDefault();
+  setStatus("Sending...");
+
+  const templateParams = {
+    name: formData.name,
+    email: formData.email,
+    message: formData.message,
+    time: new Date().toLocaleString(),
+    title: "New Contact Message", // because your subject uses {{title}}
   };
+
+  emailjs
+    .send(
+      "service_5vgmx3e",     // ✅ Your Service ID
+      "template_j2lyw94",    // ✅ Your Template ID
+      templateParams,
+      "U8f4qRN3bcgNK9Bin"    // ✅ Your Public Key
+    )
+    .then(
+      (result) => {
+        console.log("Email sent:", result.text);
+        setStatus("Message sent successfully!");
+        setFormData({ name: "", email: "", message: "" });
+      },
+      (error) => {
+        console.error("EmailJS error:", error);
+        setStatus("Failed to send message. Try again.");
+      }
+    );
+};
+
 
   return (
     <div className="w-full font-sans bg-gray-50">
@@ -39,7 +66,7 @@ const Contact = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <input
                 type="text"
-                name="name"
+                name="name" // Matches {{name}} in template
                 value={formData.name}
                 onChange={handleChange}
                 placeholder="Your Name"
@@ -48,7 +75,7 @@ const Contact = () => {
               />
               <input
                 type="email"
-                name="email"
+                name="email" // Matches {{email}} in template
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="Your Email"
@@ -56,7 +83,7 @@ const Contact = () => {
                 className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
               <textarea
-                name="message"
+                name="message" // Matches {{message}} in template
                 value={formData.message}
                 onChange={handleChange}
                 placeholder="Your Message"
@@ -66,10 +93,16 @@ const Contact = () => {
               ></textarea>
               <button
                 type="submit"
-                className="bg-orange-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-orange-600 transition"
+                disabled={status === "Sending..."}
+                className={`bg-orange-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-orange-600 transition ${
+                  status === "Sending..." ? "opacity-50 cursor-not-allowed" : ""
+                }`}
               >
-                Send Message
+                {status === "Sending..." ? "Sending..." : "Send Message"}
               </button>
+              {status && status !== "Sending..." && (
+                <p className="mt-2 text-gray-700">{status}</p>
+              )}
             </form>
           </div>
 
@@ -91,15 +124,6 @@ const Contact = () => {
         </div>
       </section>
 
-      {/* Optional Map Section */}
-      <section className="py-10">
-        <div className="container mx-auto px-6">
-          <h2 className="text-2xl font-semibold mb-4 text-center">Find Us Here</h2>
-          <div className="w-full h-64 bg-gray-200 rounded-lg flex items-center justify-center text-gray-500">
-            Map Placeholder
-          </div>
-        </div>
-      </section>
 
       {/* Footer */}
       <footer className="bg-white py-10 mt-10 border-t">

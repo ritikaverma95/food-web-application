@@ -1,124 +1,186 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
-import Shimmer from "./shimmer";
+import { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { addItem } from "./utils/cartSlice";
+import { addItem, removeItem } from "./utils/cartSlice";
+import { openAuthForm } from "./utils/authslice";
+import Shimmer from "./Shimmer";
 
-const Restromenu = () => {
-  const [resInfo, setResInfo] = useState(null);
-  const { resID } = useParams(); // restaurantId from URL
+const RestroMenu = () => {
+  const { resID } = useParams();
+  const navigate = useNavigate();
   const dispatch = useDispatch();
-  const cartItems = useSelector((store) => store.cart.items); // object of items
+
+  const [menu, setMenu] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [showMobileCart, setShowMobileCart] = useState(false);
+
+  const cartItems = useSelector((store) => store.cart.items);
+  const user = JSON.parse(localStorage.getItem("user"));
 
   useEffect(() => {
+    if (!resID) return;
+
+    let isMounted = true;
+    const maxAttempts = 5;
+    const retryDelay = 2000;
+
+    const fetchMenu = async () => {
+      let attempts = 0;
+
+      while (attempts < maxAttempts && isMounted) {
+        attempts++;
+        setLoading(true);
+        setErrorMsg("");
+
+        try {
+          const res = await fetch(`/api/v1/swiggy/menu/${resID}`);
+          const data = await res.json();
+
+          if (res.status === 403) {
+            setErrorMsg("Request blocked by Swiggy. Try later.");
+            setLoading(false);
+            return;
+          }
+
+          if (data.status === 202) {
+            setErrorMsg("Menu not ready. Retrying...");
+            await new Promise((r) => setTimeout(r, retryDelay));
+            continue;
+          }
+
+          const cards = data.cards || [];
+          if (!cards.length) {
+            setErrorMsg("Menu is empty.");
+            setLoading(false);
+            return;
+          }
+
+          const items = [];
+          cards.forEach((group) => {
+            const card = group?.card?.card;
+            const category = card?.title || "Others";
+            const itemCards = card?.itemCards || [];
+            itemCards.forEach((ic) => {
+              const info = ic?.card?.info;
+              if (info) items.push({ ...info, category });
+            });
+          });
+
+          setMenu(items);
+          setLoading(false);
+          return;
+        } catch (err) {
+          console.error("Menu fetch error:", err);
+          setErrorMsg("Failed to fetch menu.");
+          setLoading(false);
+          return;
+        }
+      }
+
+      if (isMounted) {
+        setErrorMsg("Menu not ready. Please try again later.");
+        setLoading(false);
+      }
+    };
+
     fetchMenu();
+    return () => { isMounted = false; };
   }, [resID]);
 
-  const fetchMenu = async () => {
-    try {
-      const response = await fetch(
-        `https://www.swiggy.com/dapi/menu/pl?page-type=REGULAR_MENU&complete-menu=true&lat=28.6139&lng=77.2090&restaurantId=${resID}&catalog_qa=undefined&submitAction=ENTER`
-      );
-      const json = await response.json();
-      setResInfo(json.data);
-    } catch (error) {
-      console.error("Fetch error:", error);
+  const groupedMenu = menu.reduce((acc, item) => {
+    const category = item.category || "Others";
+    if (!acc[category]) acc[category] = [];
+    acc[category].push(item);
+    return acc;
+  }, {});
+
+  const totalItems = Object.values(cartItems).reduce(
+    (sum, item) => sum + item.quantity, 0
+  );
+  const totalPrice = Object.values(cartItems).reduce(
+    (sum, item) => sum + item.price * item.quantity, 0
+  );
+
+  const handleCheckout = () => {
+    if (!user) {
+      dispatch(openAuthForm({ isLoginMode: true })); // <-- open Header modal
+    } else {
+      navigate("/cart");
     }
   };
 
-  // Dispatch item to Redux store
-  const handleAddItem = (item) => {
-    dispatch(addItem(item));
-  };
-
-  if (!resInfo) return <Shimmer />;
-
-  const restaurantCard = resInfo.cards?.find((card) => card.card?.card?.info);
-
-  if (!restaurantCard) return <p>Restaurant Info Not Found</p>;
-
-  const { name, cuisines = [], cloudinaryImageId, costForTwoMessage, avgRating, totalRatingsString } =
-    restaurantCard.card.card.info;
-
-  const regularCards =
-    resInfo.cards?.find((card) => card.groupedCard)?.groupedCard?.cardGroupMap?.REGULAR?.cards || [];
-
-  const categories = regularCards.filter((c) => c.card?.card?.title && c.card?.card?.itemCards);
-
-  const IMG_CDN_URL =
-    "https://media-assets.swiggy.com/swiggy/image/upload/fl_lossy,f_auto,q_auto,w_300,h_200,c_fit/";
-  const PLACEHOLDER_IMG = "https://via.placeholder.com/300x200?text=No+Image";
+  if (loading) return <Shimmer />;
+  if (errorMsg) return <p className="text-center mt-4 text-red-500">{errorMsg}</p>;
 
   return (
-    <div className="menu p-5">
-      {/* Restaurant Info */}
-      <h1 className="text-2xl font-bold">{name}</h1>
-      <p className="text-gray-600">{cuisines.join(", ")}</p>
-      {cloudinaryImageId && (
-        <img src={IMG_CDN_URL + cloudinaryImageId} alt={name} className="w-60 h-40 rounded-md my-3" />
-      )}
-      <p>{costForTwoMessage}</p>
-      <p>⭐ {avgRating}</p>
-      <p>{totalRatingsString}</p>
+    <div className="menu-container p-4 relative">
+      {Object.entries(groupedMenu).map(([category, items]) => (
+        <div key={category} className="mb-8">
+          <h2 className="text-2xl font-semibold mb-4">{category}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {items.map((item) => {
+              const quantity = cartItems[item.id]?.quantity || 0;
+              return (
+                <div key={item.id} className="flex border rounded-lg p-4 gap-4 hover:shadow-md transition">
+                  {item.imageId && (
+  <img
+    src={item.imageId}
+    alt={item.name}
+    className="w-24 h-24 object-cover rounded"
+    onError={(e) => (e.target.style.display = "none")} // hide if broken
+  />
+)}
 
-      {/* Menu with Accordion */}
-      <h2 className="text-xl font-semibold mt-5">Menu</h2>
-
-      {categories.map((cat, idx) => (
-        <Accordion
-          key={idx}
-          title={cat.card.card.title}
-          items={cat.card.card.itemCards}
-          IMG_CDN_URL={IMG_CDN_URL}
-          PLACEHOLDER_IMG={PLACEHOLDER_IMG}
-          handleAddItem={handleAddItem}
-          cartItems={cartItems}
-        />
-      ))}
-    </div>
-  );
-};
-
-// Accordion Component
-const Accordion = ({ title, items, IMG_CDN_URL, PLACEHOLDER_IMG, handleAddItem, cartItems }) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  return (
-    <div className="border rounded-md mb-4 shadow-sm">
-      <div className="flex justify-between items-center bg-gray-100 px-4 py-2 cursor-pointer" onClick={() => setIsOpen(!isOpen)}>
-        <h3 className="font-semibold">
-          {title} ({items.length})
-        </h3>
-        <span>{isOpen ? "▲" : "▼"}</span>
-      </div>
-
-      {isOpen && (
-        <div className="p-4 space-y-4">
-          {items.map((item) => {
-            const info = item.card.info;
-            const imgSrc = info.imageId ? IMG_CDN_URL + info.imageId : PLACEHOLDER_IMG;
-            const quantity = cartItems[info.id]?.quantity || 0; // get quantity from Redux
-
-            return (
-              <div key={info.id} className="flex justify-between items-center border-b pb-3">
-                <div>
-                  <h4 className="font-semibold">{info.name}</h4>
-                  <p className="text-gray-600">₹{(info.price || info.defaultPrice) / 100}</p>
+                  <div className="flex-1">
+                    <h3 className="font-medium text-lg">{item.name}</h3>
+                    {item.description && <p className="text-gray-500 text-sm">{item.description}</p>}
+                    {item.price !== undefined && <p className="mt-2 font-semibold">₹{item.price / 100}</p>}
+                    <div className="mt-2 flex items-center gap-2">
+                      <button onClick={() => dispatch(removeItem(item.id))} disabled={quantity===0} className="px-2 py-1 bg-red-500 text-white rounded hover:bg-red-600">-</button>
+                      <span>{quantity}</span>
+                      <button onClick={() => dispatch(addItem(item))} className="px-2 py-1 bg-green-500 text-white rounded hover:bg-green-600">+</button>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  className="bg-blue-500 text-white px-3 py-1 rounded"
-                  onClick={() => handleAddItem(info)}
-                >
-                  {quantity > 0 ? `Add (${quantity})` : "Add to Cart"}
-                </button>
-                <img src={imgSrc} alt={info.name} className="w-20 h-16 rounded object-cover" />
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      {/* Mobile Cart Button */}
+      {totalItems > 0 && (
+        <>
+          <button
+            className="fixed bottom-4 left-1/2 transform -translate-x-1/2 md:hidden bg-blue-500 text-white py-2 px-6 rounded-full shadow-lg z-50"
+            onClick={() => setShowMobileCart(!showMobileCart)}
+          >
+            Cart ({totalItems})
+          </button>
+
+          <div className={`fixed bottom-0 left-0 w-full md:hidden bg-white border-t shadow-lg transition-transform duration-300 z-40 ${showMobileCart ? "translate-y-0" : "translate-y-full"}`}>
+            <div className="p-4 flex flex-col items-center">
+              <h3 className="font-semibold text-lg">Cart Summary</h3>
+              <p>Total Items: {totalItems}</p>
+              <p>Total Price: ₹{(totalPrice/100).toFixed(2)}</p>
+              <button className="mt-2 w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600" onClick={handleCheckout}>Go to Checkout</button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Desktop Cart Summary */}
+      {totalItems > 0 && (
+        <div className="hidden md:flex fixed bottom-4 right-4 bg-white border shadow-lg p-4 rounded-lg flex-col items-center z-50 w-64">
+          <h3 className="font-semibold text-lg">Cart Summary</h3>
+          <p>Total Items: {totalItems}</p>
+          <p>Total Price: ₹{(totalPrice/100).toFixed(2)}</p>
+          <button className="mt-2 w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600" onClick={handleCheckout}>Go to Checkout</button>
         </div>
       )}
     </div>
   );
 };
 
-export default Restromenu;
+export default RestroMenu;
